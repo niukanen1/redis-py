@@ -1,8 +1,24 @@
+import hashlib
+
 import pytest
 import pytest_asyncio
 from redis import exceptions
 from redis.commands.core import AsyncScript
 from tests.conftest import skip_if_server_version_lt
+
+
+class Sha1OnlyForNonSecurityUse:
+    """Stands in for hashlib when an OpenSSL FIPS provider without SHA-1 is
+    loaded: sha1() is refused unless requested for non-security use."""
+
+    def __init__(self, real):
+        self._real = real
+
+    def sha1(self, data=b"", *, usedforsecurity=True):
+        if usedforsecurity:
+            raise ValueError("sha1 is only available with usedforsecurity=False")
+        return self._real.sha1(data, usedforsecurity=False)
+
 
 multiply_script = """
 local value = redis.call('GET', KEYS[1])
@@ -19,6 +35,38 @@ local message = cmsgpack.unpack(ARGV[1])
 local names = message['name']
 return "hello " .. name
 """
+
+
+@pytest.mark.onlynoncluster
+class TestScript:
+    @pytest.fixture()
+    def script_str(self):
+        return "fake-script"
+
+    @pytest.fixture()
+    def script_bytes(self):
+        return b"\xcf\x84o\xcf\x81\xce\xbdo\xcf\x82"
+
+    @pytest_asyncio.fixture
+    async def r(self, create_redis):
+        redis = await create_redis()
+        yield redis
+
+    @pytest.mark.asyncio()
+    async def test_string_script_sha_with_fips_sha1(self, r, script_str, monkeypatch):
+        monkeypatch.setattr(
+            "redis.commands.core.hashlib", Sha1OnlyForNonSecurityUse(hashlib)
+        )
+        script = r.register_script(script_str)
+        assert script.sha == "505e4245f0866b60552741b3cce9a0c3d3b66a87"
+
+    @pytest.mark.asyncio()
+    async def test_bytes_script_sha_with_fips_sha1(self, r, script_bytes, monkeypatch):
+        monkeypatch.setattr(
+            "redis.commands.core.hashlib", Sha1OnlyForNonSecurityUse(hashlib)
+        )
+        script = r.register_script(script_bytes)
+        assert script.sha == "1329344e6bf995a35a8dc57ab1a6af8b2d54a763"
 
 
 @pytest.mark.onlynoncluster

@@ -12018,14 +12018,15 @@ class Script:
     ):
         self.registered_client = registered_client
         self.script = script
-        # Precalculate and store the SHA1 hex digest of the script.
-
+        # Precalculate and store the SHA1 hex digest of the script. The digest is
+        # only the script's cache key for EVALSHA, so a SHA-1 implementation that
+        # is not approved for security use is fine here.
         if isinstance(script, str):
             # We need the encoding from the client in order to generate an
             # accurate byte representation of the script
             encoder = self.get_encoder()
             script = encoder.encode(script)
-        self.sha = hashlib.sha1(script).hexdigest()
+        self.sha = hashlib.sha1(script, usedforsecurity=False).hexdigest()
 
     def __call__(
         self,
@@ -12092,8 +12093,9 @@ class AsyncScript:
     ):
         self.registered_client = registered_client
         self.script = script
-        # Precalculate and store the SHA1 hex digest of the script.
-
+        # Precalculate and store the SHA1 hex digest of the script. The digest is
+        # only the script's cache key for EVALSHA, so a SHA-1 implementation that
+        # is not approved for security use is fine here.
         if isinstance(script, str):
             # We need the encoding from the client in order to generate an
             # accurate byte representation of the script
@@ -12103,7 +12105,7 @@ class AsyncScript:
                 # Cluster
                 encoder = registered_client.get_encoder()
             script = encoder.encode(script)
-        self.sha = hashlib.sha1(script).hexdigest()
+        self.sha = hashlib.sha1(script, usedforsecurity=False).hexdigest()
 
     async def __call__(
         self,
